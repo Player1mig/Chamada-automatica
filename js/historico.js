@@ -6,8 +6,10 @@ const filtroSala = document.getElementById("filtro-sala");
 const filtroPeriodo = document.getElementById("filtro-periodo");
 const filtroData = document.getElementById("filtro-data");
 const btnLimpar = document.getElementById("limpar");
+const btnPdf = document.getElementById("baixar-pdf");
 
 let registros = [];
+let visiveisAtuais = []; // o que está na tela agora (o PDF usa esta lista)
 
 // tira acentos e maiúsculas: "José" e "jose" ficam iguais na busca
 function normalizar(texto) {
@@ -120,6 +122,8 @@ function desenhar() {
     return passaNoPeriodo(r);
   });
 
+  visiveisAtuais = visiveis;
+
   lista.innerHTML = "";
   vazio.classList.toggle("oculto", visiveis.length > 0);
   contador.textContent = `${visiveis.length} registro(s)`;
@@ -143,6 +147,70 @@ function desenhar() {
   });
 }
 
+// texto dos filtros ativos, para aparecer no cabeçalho do PDF
+function descreverFiltros() {
+  const partes = [];
+  if (buscaNome.value.trim()) partes.push(`busca "${buscaNome.value.trim()}"`);
+  if (filtroSala.value !== "todas") partes.push(`série ${filtroSala.value}`);
+
+  if (filtroData.value) {
+    partes.push(`data ${formatarData(filtroData.value)}`);
+  } else if (filtroPeriodo.value !== "todos") {
+    const textos = { hoje: "hoje", 7: "últimos 7 dias", 30: "últimos 30 dias" };
+    partes.push(textos[filtroPeriodo.value]);
+  }
+  return partes.length ? partes.join(" | ") : "nenhum (todos os registros)";
+}
+
+function baixarPdf() {
+  if (!visiveisAtuais.length) {
+    alert("Não há registros para baixar com os filtros atuais.");
+    return;
+  }
+  if (!window.jspdf) {
+    alert("Não foi possível carregar o gerador de PDF. Recarregue a página.");
+    return;
+  }
+
+  const doc = new window.jspdf.jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+  const agora = new Date();
+  const geradoEm = agora.toLocaleString("pt-BR");
+
+  doc.setFontSize(18);
+  doc.setTextColor(40);
+  doc.text("Histórico de presenças", 14, 18);
+
+  doc.setFontSize(10);
+  doc.setTextColor(100);
+  doc.text(`Gerado em ${geradoEm}`, 14, 25);
+  const filtros = doc.splitTextToSize(`Filtros: ${descreverFiltros()}`, 180);
+  doc.text(filtros, 14, 30);
+  const yTabela = 30 + filtros.length * 5 + 3;
+  doc.text(`${visiveisAtuais.length} registro(s)`, 14, yTabela);
+
+  doc.autoTable({
+    startY: yTabela + 4,
+    head: [["Data", "Hora", "ID", "Nome", "Série"]],
+    body: visiveisAtuais.map((r) => [formatarData(r.data), r.hora, r.id, r.nome, r.sala]),
+    styles: { fontSize: 10, cellPadding: 2.5 },
+    headStyles: { fillColor: [142, 63, 214], textColor: 255 },
+    alternateRowStyles: { fillColor: [245, 238, 251] },
+    margin: { left: 14, right: 14 },
+  });
+
+  // numeração das páginas
+  const total = doc.getNumberOfPages();
+  for (let i = 1; i <= total; i++) {
+    doc.setPage(i);
+    doc.setFontSize(9);
+    doc.setTextColor(120);
+    doc.text(`Página ${i} de ${total}`, 105, 290, { align: "center" });
+  }
+
+  const dia = dataLocal(0);
+  doc.save(`historico-presencas-${dia}.pdf`);
+}
+
 async function carregarHistorico() {
   try {
     const resposta = await fetch("/api/historico");
@@ -160,6 +228,8 @@ buscaNome.addEventListener("input", desenhar);
 filtroSala.addEventListener("change", desenhar);
 filtroPeriodo.addEventListener("change", desenhar);
 filtroData.addEventListener("change", desenhar);
+
+btnPdf.addEventListener("click", baixarPdf);
 
 btnLimpar.addEventListener("click", () => {
   buscaNome.value = "";
