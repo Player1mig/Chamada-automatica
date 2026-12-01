@@ -58,3 +58,15 @@
         grid-template-columns: 1fr;
     }
 }
+
+/* botão de baixar PDF ocupa a linha toda e se destaca dos demais */
+.filtros #baixar-pdf {
+    grid-column: 1 / -1;
+    background: var(--primaria);
+    border-color: transparent;
+}
+
+.filtros #baixar-pdf:hover {
+    background: var(--primaria-hover);
+    box-shadow: 0 6px 18px rgba(142, 63, 214, 0.35);
+}
